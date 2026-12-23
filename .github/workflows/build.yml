@@ -1,4 +1,4 @@
-name: Build Windows App
+name: Build Desktop App
 
 on:
   push:
@@ -11,7 +11,10 @@ permissions:
 
 jobs:
   build:
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out the code
         uses: actions/checkout@v4
@@ -24,17 +27,24 @@ jobs:
       - name: Install dependencies
         run: npm install
 
-      - name: Build the Windows .exe files
+      - name: Build the app
         run: npm run dist -- --publish never
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: HH-MM-TriCalc-Windows
-          path: dist/*.exe
+          name: HH-MM-TriCalc-${{ matrix.os }}
+          if-no-files-found: ignore
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
 
       - name: Publish to Release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.exe
+          files: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.zip
