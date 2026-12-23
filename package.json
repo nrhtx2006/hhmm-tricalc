@@ -1,6 +1,6 @@
 {
   "name": "hh-mm-tricalc",
-  "version": "1.0.0",
+  "version": "1.9.0",
   "description": "HH:MM TriCalc — a three-mode HH:MM time, standard, and date & time difference calculator.",
   "author": "R. Carbonell",
   "license": "MIT",
