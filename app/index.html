@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HH:MM TriCalc</title>
+<meta name="description" content="Three-mode calculator: HH:MM time, standard, and date & time difference with persistent history.">
+<meta name="theme-color" content="#2a2a2a">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+
+/* Extension popup — height fixed, width grows when history opens */
+html,body{margin:0;padding:0;height:600px;overflow:hidden !important;background:#2a2a2a;color-scheme:dark;}
+#wrap{
+  display:flex;flex-direction:row;align-items:stretch;
+  width:480px;height:600px;
+  background:#2a2a2a;overflow:hidden !important;
+}
+#wrap.open{width:798px !important;}
+#calc{width:448px;flex-shrink:0;padding:8px;display:flex;flex-direction:column;gap:6px;align-self:stretch;}
+
+/* Popout mode — wrap fills the window which is resized to fit content */
+html.popout-html, body.popout-mode{height:100vh;min-height:100vh;width:100vw;overflow:hidden !important;}
+body.popout-mode #wrap{width:100vw !important;height:100vh;min-height:100vh;overflow:hidden !important;}
+body.popout-mode #calc{width:432px;flex-shrink:0;align-self:stretch;}
+body.popout-mode #toggle-tab{width:30px;flex-shrink:0;}
+/* History OPEN: panel fills remaining window width */
+body.popout-mode #wrap.open #hist-panel{flex:1 1 auto;width:auto !important;}
+/* History CLOSED: calc fills the whole window (minus the tab) so there is
+   never a dead strip on the right, whatever width the window ends up. */
+body.popout-mode #wrap:not(.open) #calc{flex:1 1 auto;width:auto !important;}
+
+
+
+/* ── Mode toggle ── */
+#mode-toggle{
+  display:flex;border-radius:8px;overflow:hidden;
+  border:2px solid #c8860a;flex-shrink:0;height:36px;
+}
+#wrap.green-mode #mode-toggle{border-color:#2a8a2a;}
+#wrap.date-mode  #mode-toggle{border-color:#1a6aaa;}
+.mtbtn{
+  flex:1;border:none;cursor:pointer;font-family:monospace;
+  font-size:12px;font-weight:700;padding:0 4px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#btnHH.on {background:#c8860a;color:#fff3e0;}
+#btnHH.off{background:#111;color:#6a4a0a;}
+#btnRG.on {background:#1a7a1a;color:#c8ffc8;}
+#btnRG.off{background:#111;color:#2a6a2a;}
+#btnDT.on {background:#1a5a8a;color:#c8eeff;}
+#btnDT.off{background:#111;color:#1a4a6a;}
+
+/* ── Screen wrap ── */
+.screen-wrap{background:#1a1a1a;border-radius:8px;padding:6px;flex-shrink:0;}
+.screen-header{
+  display:flex;align-items:center;position:relative;
+  margin-bottom:5px;height:24px;
+}
+.popout-btn{
+  background:none;border:1px solid #444;border-radius:4px;
+  color:#888;font-size:10px;cursor:pointer;padding:3px 7px;
+}
+.popout-btn:hover{border-color:#c8860a;color:#c8860a;}
+#wrap.green-mode .popout-btn:hover{border-color:#7fff7f;color:#7fff7f;}
+#wrap.date-mode  .popout-btn:hover{border-color:#4ab8ff;color:#4ab8ff;}
+.screen-title{line-height:1;white-space:nowrap;position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:0.5em;pointer-events:none;}
+.t1,.t2{font-size:10px;color:#c8860a;}
+.t3    {font-size:9px; color:#c8860a;}
+#wrap.green-mode .t1,#wrap.green-mode .t2{color:#4aaa4a;}
+#wrap.green-mode .t3{color:#4aaa4a;}
+#wrap.date-mode  .t1,#wrap.date-mode .t2{color:#4ab8ff;}
+#wrap.date-mode  .t3{color:#4ab8ff;}
+
+.screen{
+  background:#2b1c0a;border-radius:6px;
+  padding:6px 12px;border:1px solid #1a0a00;
+}
+#wrap.green-mode .screen{background:#1c2b1c;border:1px solid #0a1a0a;}
+#wrap.date-mode  .screen{background:#0a1c2b;border:1px solid #0a1a2a;}
+.s-expr{
+  font-size:11px;color:#c8860a;text-align:right;
+  min-height:16px;margin-bottom:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.s-main{
+  font-size:32px;font-weight:500;color:#ffb84a;
+  text-align:right;min-height:40px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#wrap.green-mode .s-expr{color:#4aaa4a;}
+#wrap.green-mode .s-main{color:#7fff7f;}
+.s-hr{border:none;border-top:1px solid #3a2a0a;margin:4px 0;}
+#wrap.green-mode .s-hr{border-top-color:#2a3a2a;}
+#wrap.date-mode  .s-hr{border-top-color:#1a3a5a;}
+.s-row{display:flex;justify-content:space-between;padding:2px 0;}
+.s-lbl{font-size:10px;color:#c8860a;}
+.s-val{font-size:13px;color:#e0a060;font-weight:500;}
+.s-val.dim{color:#a06808;font-size:10px;}
+#wrap.green-mode .s-lbl{color:#4a8a4a;}
+#wrap.green-mode .s-val{color:#9fcf9f;}
+#wrap.green-mode .s-val.dim{color:#3a6a3a;}
+
+/* ── Button grid ── */
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;flex:1;}
+.btn{
+  border:none;cursor:pointer;border-radius:10px;font-weight:500;
+  height:100%;width:100%;font-family:monospace;font-size:22px;
+  display:flex;align-items:center;justify-content:center;
+  transition:opacity 0.1s;
+}
+.btn:active{opacity:0.7;transform:scale(0.95);}
+.n  {background:#3a3a3a;color:#e8e8e8;}.n:hover  {background:#4a4a4a;}
+.op {background:#c8860a;color:#fff3e0;}.op:hover {background:#da9418;}
+.op.lit{background:#f0c040;color:#3a2000;}
+#wrap.green-mode .op      {background:#1a7a1a;color:#c8ffc8;}
+#wrap.green-mode .op:hover{background:#2a9a2a;}
+#wrap.green-mode .op.lit  {background:#4aaa4a;color:#fff;}
+.ac {background:#c0392b;color:#ffe8e8;font-size:16px;}.ac:hover{background:#d44;}
+.dl {background:#7a4a10;color:#ffe8c0;font-size:16px;}.dl:hover{background:#9a6020;}
+.eq {background:#1a6a1a;color:#c8ffc8;font-size:28px;}.eq:hover{background:#2a8a2a;}
+#wrap.date-mode .btn.eq      {background:#1a5a8a;color:#c8eeff;}
+#wrap.date-mode .btn.eq:hover{background:#2a7abb;}
+.dtkey{background:#444;color:#ccc;}.dtkey:hover{background:#555;}
+.hidden{display:none!important;}
+
+/* ── History tab strip ── */
+#toggle-tab{
+  width:30px;flex-shrink:0;background:#7a4a08;
+  display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:8px;cursor:pointer;
+  border-left:2px solid #c8860a;border-right:2px solid #c8860a;
+  transition:background 0.2s,border-color 0.2s;
+  align-self:stretch;
+  overflow:visible;
+}
+#toggle-tab:hover{background:#9a6010;}
+#wrap.green-mode #toggle-tab      {background:#1a5a1a;border-left-color:#2a8a2a;border-right-color:#2a8a2a;}
+#wrap.green-mode #toggle-tab:hover{background:#236e23;}
+#wrap.date-mode  #toggle-tab      {background:#0a3a5a;border-left-color:#1a6aaa;border-right-color:#1a6aaa;}
+#wrap.date-mode  #toggle-tab:hover{background:#0f4a72;}
+#tab-lbl{font-size:10px;font-weight:700;color:#ffb84a;writing-mode:vertical-rl;text-orientation:mixed;letter-spacing:0.08em;text-align:center;white-space:nowrap;line-height:1;padding:2px 0;}
+#wrap.green-mode #tab-lbl{color:#7fff7f;}
+#wrap.date-mode  #tab-lbl{color:#4ab8ff;}
+#arrow{color:#ffb84a;font-size:14px;}
+#wrap.green-mode #arrow{color:#7fff7f;}
+#wrap.date-mode  #arrow{color:#4ab8ff;}
+
+/* ── History panel — normal flow column, appears to right of toggle-tab ── */
+#hist-panel{
+  width:0;flex-shrink:0;overflow:hidden;background:#1e1e1e;
+  display:flex;flex-direction:column;
+  align-self:stretch;
+  box-sizing:border-box;
+}
+#wrap.open #hist-panel{width:320px !important;}
+#hist-header{
+  padding:8px 16px;border-bottom:1px solid #444;
+  display:flex;justify-content:space-between;align-items:center;
+  flex-shrink:0;height:36px;box-sizing:border-box;
+}
+#hist-header span{font-size:11px;color:#aaa;white-space:nowrap;font-weight:700;}
+#hcnt{font-size:11px;color:#888;}
+/* ── History Scrollbar — native Chrome scrollbar ── */
+#hl-wrap{
+  display:flex;
+  flex-direction:row;
+  overflow:hidden;
+  flex:1 1 0;
+  min-height:0;
+  width:100%;
+  box-sizing:border-box;
+}
+/* ── Modern Standard Scrollbar Styling ── */
+#hl{
+  width:100%;
+  flex:1;
+  min-width:0;
+  box-sizing:border-box;
+  overflow-x:hidden !important;
+  overflow-y:auto;   /* Only shows when content overflows */
+  padding:4px 12px 4px 6px;
+  /* Modern cross-browser scrollbar controls */
+  scrollbar-width:thin;
+  scrollbar-color:#555555 #252525;
+}
+/* Keep webkit rules as a fallback for older Chrome */
+#hl::-webkit-scrollbar{width:10px;}
+#hl::-webkit-scrollbar-track{background:#252525;}
+#hl::-webkit-scrollbar-thumb{background:#555555;border-radius:5px;}
+#hl::-webkit-scrollbar-thumb:hover{background:#888888;}
+#hf{
+  flex-shrink:0;height:28px;
+  border-top:1px solid #444;background:#1e1e1e;
+  display:flex;align-items:center;padding:0 8px;
+}
+#hf button{
+  width:100%;background:#3a1a1a;color:#f88;border:none;
+  border-radius:3px;padding:0;font-family:monospace;font-size:10px;
+  cursor:pointer;text-align:center;height:20px;line-height:20px;
+}
+#hf button:hover{background:#4a2020;}
+.he{padding:6px 2px;border-bottom:1px solid #2a2a2a;overflow:hidden;}
+.he-expr,.he-dec{word-break:break-word;overflow-wrap:break-word;}
+.he:last-child{border-bottom:none;}
+.he-mode{font-size:10px;color:#888;margin-bottom:2px;}
+.he-expr{font-size:13px;color:#c4c4c4;word-break:break-all;line-height:1.4;}
+.he-res{font-size:15px;margin-top:2px;}
+.he-res.orange{color:#e0a060;}
+.he-res.green {color:#9cf;}
+.he-res.blue  {color:#4ab8ff;}
+.he-dec{font-size:12px;color:#8a9bb0;margin-top:1px;line-height:1.6;}
+
+/* ── Date Calculator ── */
+.dt-row{margin-bottom:8px;}
+.dt-lbl{font-size:10px;color:#4ab8ff;display:block;margin-bottom:4px;letter-spacing:0.08em;}
+.dt-inputs{display:flex;gap:6px;width:100%;}
+.dt-input{
+  background:#0d2336;border:1px solid #1a4a6a;border-radius:6px;
+  color:#a8d8f8;font-family:monospace;font-size:13px;
+  padding:6px 8px;flex:1;min-width:0;cursor:pointer;
+}
+.dt-input:focus{outline:none;border-color:#4ab8ff;}
+.dt-input::-webkit-calendar-picker-indicator{
+  filter:invert(0.6) sepia(1) saturate(2) hue-rotate(180deg);cursor:pointer;
+}
+.dt-time{text-align:center;letter-spacing:0.05em;}
+.dt-time.invalid{border-color:#f44;color:#f88;}
+/* HH / MM time boxes: typeable + ordered dropdown list */
+.dt-timebox{display:flex;align-items:center;justify-content:center;gap:1px;flex:1;min-width:0;
+  background:#0d2336;border:1px solid #1a4a6a;border-radius:6px;padding:5px 6px;}
+.dt-timebox:focus-within{border-color:#4ab8ff;}
+.dt-timebox.invalid{border-color:#f44;}
+.dt-seg{background:transparent;border:none;color:#a8d8f8;font-family:monospace;font-size:13px;
+  width:3em;text-align:center;padding:1px 0;cursor:pointer;letter-spacing:0.05em;}
+.dt-seg:focus{outline:none;}
+.dt-timebox.invalid .dt-seg{color:#f88;}
+.dt-colon{color:#a8d8f8;font-family:monospace;font-size:13px;pointer-events:none;}
+.dt-seg-wrap{position:relative;display:inline-flex;}
+.dt-pop{position:absolute;top:100%;left:50%;transform:translateX(-50%);z-index:60;margin-top:3px;
+  list-style:none;padding:3px;
+  background:#0d2336;border:1px solid #1a6aaa;border-radius:6px;
+  max-height:150px;overflow-y:auto;min-width:3.6em;display:none;
+  box-shadow:0 4px 12px rgba(0,0,0,0.55);
+  scrollbar-width:thin;scrollbar-color:#1a6aaa #0d2336;}
+.dt-pop.open{display:block;}
+.dt-pop li{font-family:monospace;font-size:13px;color:#a8d8f8;padding:3px 10px;cursor:pointer;text-align:center;border-radius:4px;}
+.dt-pop li:hover{background:#1a4a6a;color:#eaf6ff;}
+.dt-pop li.sel{background:#14364f;color:#eaf6ff;}
+.dt-pop::-webkit-scrollbar{width:8px;}
+.dt-pop::-webkit-scrollbar-thumb{background:#1a6aaa;border-radius:4px;}
+.dt-pop::-webkit-scrollbar-track{background:#0d2336;}
+.dt-result  {font-size:17px;color:#4ab8ff;font-weight:600;margin-bottom:5px;min-height:24px;}
+.dt-breakdown{font-size:11px;color:#4ab8ff;line-height:1.8;}
+</style>
+<style id="pwa-standalone">
+/* Standalone app: render the calculator at a fixed, comfortable size and CENTER
+   it in the window. This looks right everywhere — an installed app window, a
+   normal browser window, or a maximized/full-screen browser tab (where the page
+   can't shrink the tab, so we center it with dark margins instead of stretching
+   the buttons to fill the screen). */
+html.popout-html, body.popout-mode{
+  height:100vh !important; width:100% !important; overflow:hidden !important;
+  display:flex !important; align-items:center !important; justify-content:center !important;
+  background:#2a2a2a;
+}
+body.popout-mode #wrap{
+  width:auto !important; height:720px !important; max-height:100vh !important; min-height:0 !important;
+}
+body.popout-mode #calc{ width:432px !important; flex:0 0 432px !important; align-self:stretch; }
+body.popout-mode #toggle-tab{ width:30px !important; flex:0 0 30px !important; }
+body.popout-mode #wrap:not(.open) #hist-panel{ width:0 !important; flex:0 0 0 !important; }
+body.popout-mode #wrap:not(.open) #calc{ width:432px !important; flex:0 0 432px !important; }
+body.popout-mode #wrap.open #hist-panel{ width:320px !important; flex:0 0 320px !important; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="calc">
+    <div id="mode-toggle">
+      <button class="mtbtn on"  id="btnHH">⏱ HH:MM</button>
+      <button class="mtbtn off" id="btnRG">🖩 CALC</button>
+      <button class="mtbtn off" id="btnDT">📅 DATE</button>
+    </div>
+
+    <div class="screen-wrap">
+      <div class="screen-header">
+        <button class="popout-btn">⤢ Pop out</button>
+        <div class="screen-title">
+          <span class="t1" id="ttl1">HH:MM Time</span>
+          <span class="t2" id="ttl2">Calculator</span>
+          <span class="t3">By R. Carbonell</span>
+        </div>
+      </div>
+
+      <!-- HH:MM screen -->
+      <div id="scrHH" class="screen">
+        <div class="s-expr" id="hExpr"></div>
+        <div class="s-main" id="hDisp">0:00</div>
+        <hr class="s-hr">
+        <div class="s-row"><span class="s-lbl">Decimal hrs</span><span class="s-val dim" id="hDec">—</span></div>
+        <div class="s-row"><span class="s-lbl">Total mins</span> <span class="s-val dim" id="hMin">—</span></div>
+        <div class="s-row"><span class="s-lbl">HH:MM</span> <span class="s-val dim" id="hHM">—</span></div>
+      </div>
+
+      <!-- Regular calc screen -->
+      <div id="scrRG" class="screen hidden">
+        <div class="s-expr" id="rExpr"></div>
+        <div class="s-main" id="rDisp">0</div>
+      </div>
+
+      <!-- Date screen -->
+      <div id="scrDT" class="screen hidden">
+        <div class="dt-row">
+          <label class="dt-lbl">FROM</label>
+          <div class="dt-inputs">
+            <input type="date" id="dtFrom" class="dt-input">
+            <span id="dtFromBox" class="dt-timebox">
+              <span class="dt-seg-wrap">
+                <input type="text" id="dtFromH" class="dt-seg" value="00" maxlength="2" inputmode="numeric" autocomplete="off" aria-label="From hour (00-23)">
+                <ul class="dt-pop" id="dtFromH_pop"></ul>
+              </span>
+              <span class="dt-colon">:</span>
+              <span class="dt-seg-wrap">
+                <input type="text" id="dtFromM" class="dt-seg" value="00" maxlength="2" inputmode="numeric" autocomplete="off" aria-label="From minute (00-59)">
+                <ul class="dt-pop" id="dtFromM_pop"></ul>
+              </span>
+            </span>
+          </div>
+        </div>
+        <div class="dt-row">
+          <label class="dt-lbl">TO</label>
+          <div class="dt-inputs">
+            <input type="date" id="dtTo" class="dt-input">
+            <span id="dtToBox" class="dt-timebox">
+              <span class="dt-seg-wrap">
+                <input type="text" id="dtToH" class="dt-seg" value="00" maxlength="2" inputmode="numeric" autocomplete="off" aria-label="To hour (00-23)">
+                <ul class="dt-pop" id="dtToH_pop"></ul>
+              </span>
+              <span class="dt-colon">:</span>
+              <span class="dt-seg-wrap">
+                <input type="text" id="dtToM" class="dt-seg" value="00" maxlength="2" inputmode="numeric" autocomplete="off" aria-label="To minute (00-59)">
+                <ul class="dt-pop" id="dtToM_pop"></ul>
+              </span>
+            </span>
+          </div>
+        </div>
+        <hr class="s-hr">
+        <div id="dtResult"    class="dt-result">Select your date and time to calculate</div>
+        <div id="dtBreakdown" class="dt-breakdown"></div>
+      </div>
+    </div><!-- /screen-wrap -->
+
+    <!-- HH:MM grid -->
+    <div class="grid" id="gridHH">
+      <button class="btn n">7</button><button class="btn n">8</button><button class="btn n">9</button><button class="btn op" id="hDiv">÷</button>
+      <button class="btn n">4</button><button class="btn n">5</button><button class="btn n">6</button><button class="btn op" id="hMul">×</button>
+      <button class="btn n">1</button><button class="btn n">2</button><button class="btn n">3</button><button class="btn op" id="hSub">−</button>
+      <button class="btn n">0</button><button class="btn n">00</button><button class="btn n">:</button><button class="btn op" id="hAdd">+</button>
+      <button class="btn ac">AC</button><button class="btn dl">DEL</button><button class="btn dtkey">.</button><button class="btn eq">=</button>
+    </div>
+
+    <!-- Regular calc grid -->
+    <div class="grid hidden" id="gridRG">
+      <button class="btn n">7</button><button class="btn n">8</button><button class="btn n">9</button><button class="btn op" id="rDiv">÷</button>
+      <button class="btn n">4</button><button class="btn n">5</button><button class="btn n">6</button><button class="btn op" id="rMul">×</button>
+      <button class="btn n">1</button><button class="btn n">2</button><button class="btn n">3</button><button class="btn op" id="rSub">−</button>
+      <button class="btn n">0</button><button class="btn n">00</button><button class="btn dtkey">.</button><button class="btn op" id="rAdd">+</button>
+      <button class="btn ac">AC</button><button class="btn dl">DEL</button><button class="btn n">+/−</button><button class="btn eq">=</button>
+    </div>
+
+    <!-- Date grid -->
+    <div class="grid hidden" id="gridDT" style="flex:0 0 auto;">
+      <button class="btn ac"  id="dtClear" style="grid-column:span 2;height:70px;font-size:16px;">CLEAR</button>
+      <button class="btn eq"  id="dtCalc"  style="grid-column:span 2;height:70px;font-size:16px;">CALCULATE</button>
+    </div>
+  </div><!-- /calc -->
+
+  <div id="toggle-tab">
+    <span id="arrow">&#9654;</span>
+    <span id="tab-lbl">HISTORY</span>
+  </div>
+
+  <div id="hist-panel">
+    <div id="hist-header"><span>HISTORY</span><span id="hcnt"></span></div>
+    <div id="hl-wrap">
+      <div id="hl"></div>
+    </div>
+    <div id="hf"><button id="clrBtn">Clear History</button></div>
+  </div>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

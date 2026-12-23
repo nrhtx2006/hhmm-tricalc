@@ -1,0 +1,44 @@
+{
+  "name": "hh-mm-tricalc",
+  "version": "1.0.0",
+  "description": "HH:MM TriCalc — a three-mode HH:MM time, standard, and date & time difference calculator.",
+  "author": "R. Carbonell",
+  "license": "MIT",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.rcarbonell.hhmmtricalc",
+    "productName": "HH-MM TriCalc",
+    "files": [
+      "main.js",
+      "app/**/*",
+      "build/**/*"
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] },
+        { "target": "portable", "arch": ["x64"] }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "HH-MM TriCalc",
+      "artifactName": "HH-MM-TriCalc-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "HH-MM-TriCalc-Portable-${version}.${ext}"
+    }
+  }
+}
